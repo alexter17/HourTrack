@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hours">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#e9eef0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1416" media="(prefers-color-scheme: dark)">
+<title>Work Hours</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="lib.js"></script>
+<script defer src="excel-theme.js"></script>
+<script defer src="excel.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+
+<div id="banners">
+  <div class="banner" id="damaged" hidden>
+    <p>Some saved data couldn’t be read. The app kept a copy, but please restore your latest backup.</p>
+  </div>
+  <div class="banner" id="install-hint" hidden>
+    <p>Add this page to your Home Screen before you start: tap Share, then “Add to Home Screen”. Hours saved here in Safari don’t move over to the app.</p>
+  </div>
+  <div class="banner" id="update-ready" hidden>
+    <p>A new version is ready.</p>
+    <button type="button" id="update-now">Update</button>
+  </div>
+  <div class="banner" id="backup-due" hidden>
+    <p id="backup-due-text"></p>
+    <button type="button" id="backup-due-now">Back up</button>
+  </div>
+</div>
+
+<main>
+  <section id="view-add" aria-label="Add hours">
+    <header><h1>Add hours</h1></header>
+    <div class="card" id="add-form"></div>
+
+    <dl id="totals">
+      <div><dt>Today</dt><dd id="sum-today"></dd><dd class="pay" id="pay-today" hidden></dd></div>
+      <div><dt>This week</dt><dd id="sum-week"></dd><dd class="pay" id="pay-week" hidden></dd></div>
+      <div><dt>This month</dt><dd id="sum-month"></dd><dd class="pay" id="pay-month" hidden></dd></div>
+    </dl>
+    <p class="hint" id="pay-hint" hidden>Pay is an estimate before tax.</p>
+
+    <div id="target" class="card" hidden>
+      <p><span id="target-label"></span> <strong id="target-balance"></strong></p>
+      <progress id="target-bar" aria-label="Progress towards weekly target"></progress>
+      <p class="quiet" id="last-week" hidden></p>
+    </div>
+  </section>
+
+  <section id="view-history" aria-label="History" hidden>
+    <header><h1>History</h1></header>
+    <div id="history"></div>
+  </section>
+
+  <section id="view-settings" aria-label="Settings" hidden>
+    <header><h1>Settings</h1></header>
+
+    <div class="card">
+      <label class="field"><span>Weekly target (hours)</span>
+        <input id="set-target" type="text" inputmode="decimal" autocomplete="off" placeholder="None"></label>
+      <p class="error" id="set-target-error" role="alert" hidden></p>
+      <label class="field"><span>Hourly wage (€, gross)</span>
+        <input id="set-wage" type="text" inputmode="decimal" autocomplete="off" placeholder="None"></label>
+      <p class="error" id="set-wage-error" role="alert" hidden></p>
+    </div>
+
+    <h2>Export</h2>
+    <div class="card">
+      <label class="field"><span>Year</span><select id="export-year"></select></label>
+      <button type="button" class="wide" id="export-excel">Excel activity chart</button>
+      <button type="button" class="wide plain" id="export-csv">CSV, all entries</button>
+    </div>
+
+    <h2>Backup</h2>
+    <div class="card">
+      <p id="backup-status"></p>
+      <button type="button" class="wide" id="backup">Back up everything</button>
+      <button type="button" class="wide plain" id="restore">Restore a backup</button>
+      <input id="restore-file" type="file" accept=".json,application/json" hidden>
+    </div>
+
+    <p class="quiet">Your hours are stored only on this device. Deleting the app from the Home Screen deletes them too, so keep a backup.</p>
+    <button type="button" class="link" id="check-update">Check for a new version</button>
+  </section>
+</main>
+
+<nav aria-label="Views">
+  <button type="button" data-view="add" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add</button>
+  <button type="button" data-view="history">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
+  <button type="button" data-view="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="3"/><circle cx="8" cy="16" r="3"/></svg>Settings</button>
+</nav>
+
+<div id="toast" role="status" hidden><span id="toast-text"></span><button type="button" id="toast-undo" hidden>Undo</button></div>
+
+<!-- Used twice: on the Add screen and for editing -->
+<template id="shift-form">
+  <form novalidate>
+    <label class="field"><span>Date</span><input name="date" type="date" required></label>
+    <div class="times">
+      <label><span>Start</span><input name="start" type="text" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off"></label>
+      <label><span>End</span><input name="end" type="text" inputmode="numeric" maxlength="5" placeholder="17:00" autocomplete="off"></label>
+    </div>
+    <label class="field" data-row="startPick" hidden><span>Start: the clocks went back. Which one?</span>
+      <select name="startPick"><option value="0">First (summer time)</option><option value="1">Second (winter time)</option></select></label>
+    <label class="field" data-row="endPick" hidden><span>End: the clocks went back. Which one?</span>
+      <select name="endPick"><option value="0">First (summer time)</option><option value="1">Second (winter time)</option></select></label>
+    <label class="field"><span>Break (minutes)</span><input name="pause" type="text" inputmode="numeric" maxlength="4" placeholder="0" autocomplete="off"></label>
+    <div class="chips" role="group" aria-label="Common breaks">
+      <button type="button" data-minutes="0">None</button>
+      <button type="button" data-minutes="30">30</button>
+      <button type="button" data-minutes="45">45</button>
+      <button type="button" data-minutes="60">60</button>
+    </div>
+    <label class="field"><span>Ends the next day</span><input name="next" type="checkbox" class="switch"></label>
+    <label class="field stacked"><span>Activity (optional)</span><textarea name="note" rows="2" maxlength="500"></textarea></label>
+    <p class="form-total" aria-live="polite"></p>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="plain cancel" hidden>Cancel</button>
+      <button type="submit" class="save">Save hours</button>
+    </div>
+    <button type="button" class="link danger delete" hidden>Delete entry</button>
+  </form>
+</template>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <h2 id="editor-title" tabindex="-1">Edit entry</h2>
+</dialog>
+
+<dialog id="ask" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-text">
+  <h2 id="ask-title" tabindex="-1"></h2>
+  <p id="ask-text"></p>
+  <div class="actions">
+    <button type="button" class="plain" id="ask-no">Cancel</button>
+    <button type="button" id="ask-yes"></button>
+  </div>
+</dialog>
+
+<noscript>This app needs JavaScript.</noscript>
+</body>
+</html>
